@@ -1,0 +1,40 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# --- Виртуальные окружения ---
+venv/
+.venv/
+env/
+
+# --- Данные и артефакты ---
+*.log
+
+# --- Домашние dotfiles (на случай, если git init не в чистой папке) ---
+.bash_history
+.bash_logout
+.bashrc
+.profile
+.cache/
+.config/
+.copilot/
+.dotnet/
+.humming/
+.ipython/
+.ssh/
+.sudo_as_admin_successful
+.vscode-server/
+.wget-hsts
+
+# --- Секреты и локальные настройки ---
+.env
+*.env
+.env.*
+
+# --- Редакторы / ОС ---
+.vscode/
+.idea/
+.DS_Store
