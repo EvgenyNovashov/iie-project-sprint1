@@ -24,6 +24,160 @@
   «Поле description должно содержать 2–5 предложений, получено 1»),
   чтобы модель могла точечно исправить ответ.
 
+
+## Как запускать
+
+### Датасеты
+
+- **`dev.jsonl`** — тестовый набор, **40 карточек**. Используется для
+  быстрых smoke-тестов и для сравнения с API (там тоже 40 карточек —
+  чтобы условия были сопоставимы).
+- **`benchmark.jsonl`** — итоговый набор, **300 карточек**. На нём
+  сняты все замеры в разделах «Параметры генерации», «Замеры»,
+  «Скорость», «Длинный вход».
+
+> Все примеры ниже явно указывают `--data` — какой датасет используется.
+> Если запускаете «как в отчёте», подставляйте `benchmark.jsonl`;
+> если хотите быстрый smoke — `dev.jsonl`.
+
+---
+
+### Предварительно: поднять vLLM
+
+Все замеры в отчёте сняты с локального vLLM на `Qwen/Qwen2.5-1.5B-Instruct`
+в float16. Команда запуска (продакшн-конфиг):
+
+```bash
+nohup vllm serve Qwen/Qwen2.5-1.5B-Instruct \
+    --dtype half \
+    --max-model-len 4096 \
+    --gpu-memory-utilization 0.9 \
+    --enforce-eager \
+    --port 8000 \
+    > vllm.log 2>&1 &
+echo $! > vllm.pid
+
+# дождаться готовности (обычно 30–60 с)
+until curl -sf http://localhost:8000/health; do sleep 2; done
+echo "vllm ready"
+```
+
+Проверить, что сервер отвечает и какое имя модели он ожидает:
+
+```bash
+curl -s http://localhost:8000/v1/models | python -m json.tool | grep '"id"'
+# должно быть: "id": "Qwen/Qwen2.5-1.5B-Instruct"
+```
+
+> Если поднимаете AWQ-версию (`Qwen/Qwen2.5-1.5B-Instruct-AWQ`) — не забудьте
+> поменять `model_id` в `run_batch.py` или запустить сервер с
+> `--served-model-name Qwen/Qwen2.5-1.5B-Instruct`, иначе клиент получит 404.
+
+---
+
+### Пример 1 — smoke-test: 5 запросов, ~10 секунд
+
+Быстрая проверка, что весь пайплайн работает: клиент → сервер →
+JSON-валидатор → запись `stats`. Пять запросов, `c=1`, ~10 секунд.
+
+```bash
+head -5 dev.jsonl > /tmp/dev5.jsonl
+python check_metrics.py \
+    --data /tmp/dev5.jsonl \
+    --concurrency 1 \
+    --output-dir outputs/smoke
+```
+
+Ожидаемое: 5 строк в `outputs/smoke/predictions.jsonl` (успешные с полями
+контракта, упавшие — с `error`), `stats_*.json` с `final_success_rate`.
+
+> `dev.jsonl` содержит 40 карточек — `head -5` даёт срез на 5.
+> Если `head` не нравится — эквивалент на Python:
+> ```bash
+> python -c "import itertools; open('/tmp/dev5.jsonl','w').writelines(itertools.islice(open('dev.jsonl'), 5))"
+> ```
+
+---
+
+### Пример 2 — финальный прогон на полном датасете, финальный конфиг
+
+Воспроизвести **финальный** замер (тот, что в `run` / `metrics`):
+300 запросов, `c=32`, параметры `temperature=0.3, top_p=0.9, top_k=50,
+repetition_penalty=1.0, max_tokens=500` (подставляются из `DEFAULTS` в
+`sweep`).
+
+```bash
+python check_metrics.py \
+    --data benchmark.jsonl \
+    --concurrency 32 \
+    --output-dir outputs/final_c32
+```
+
+Время: ~4 минуты. Ожидаемые метрики — в разделе «Замеры»:
+`final_success_rate=0.81`, `elapsed_sec=229.2`, `throughput=1.31 req/s`.
+
+---
+
+### Пример 3 — sweep скорости: подбор `concurrency`
+
+Пять прогонов одного конфига при разном `concurrency`. На выходе —
+таблица «Скорость» в README. **300 карточек**, `benchmark.jsonl`.
+
+```bash
+for c in 4 8 16 32 64; do
+    echo "=== concurrency=$c ==="
+    python check_metrics.py \
+        --data benchmark.jsonl \
+        --concurrency "$c" \
+        --output-dir outputs/speed
+done
+```
+
+Время: ~30 минут (по 5–11 минут на точку). После прогона собрать таблицу:
+
+```bash
+python build_speed_table.py
+# копируйте вывод в раздел «Скорость»
+```
+
+Опционально: перед запуском `c=64` поднимите `timeout` в `AsyncOpenAI`
+до `120.0` — иначе часть запросов на хвосте уйдёт в `APITimeoutError`
+(при `c=64` p95 ≈ 84 с > `timeout=60`).
+
+---
+
+### Пример 4 — sweep параметров генерации
+
+Сетка экспериментов, из которой выбраны финальные значения. Baseline —
+`temperature=0.3, top_p=0.9, top_k=20, repetition_penalty=1.0, max_tokens=500`,
+меняется по одному параметру за раз. **300 карточек**, `benchmark.jsonl`.
+
+```bash
+# baseline
+python check_metrics.py --data benchmark.jsonl --max-tokens 500 \
+    --concurrency 16 --output-dir outputs/exp_00_baseline
+
+# temperature
+python check_metrics.py --data benchmark.jsonl --temperature 0.0 0.7 \
+    --concurrency 16 --output-dir outputs/exp_01_temperature
+
+# top_p
+python check_metrics.py --data benchmark.jsonl --top-p 1.0 \
+    --concurrency 16 --output-dir outputs/exp_02_topp
+
+# top_k (50 и 0 для локального vLLM; для OpenRouter 0 → -1)
+python check_metrics.py --data benchmark.jsonl --top-k 50 0 \
+    --concurrency 16 --output-dir outputs/exp_03_topk
+
+# repetition_penalty — ожидаемо роняет валидность
+python check_metrics.py --data benchmark.jsonl --repetition-penalty 1.1 1.2 \
+    --concurrency 16 --output-dir outputs/exp_04_reppen
+
+# max_tokens
+python check_metrics.py --data benchmark.jsonl --max-tokens 250 350 \
+    --concurrency 16 --output-dir outputs/exp_05_maxtok
+```
+
 ## Параметры генерации
 
 ### Сетка экспериментов
