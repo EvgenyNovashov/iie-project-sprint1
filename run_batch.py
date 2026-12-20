@@ -747,10 +747,10 @@ async def sweep(
     """
     DEFAULTS = {
         "temperature": 0.3,
-        "top_p": 0.8,
+        "top_p": 0.9,
         "top_k": 20,
         "repetition_penalty": 1.0,
-        "max_tokens": 512,
+        "max_tokens": 500,
     }
 
     for idx, cfg in enumerate(param_configs):
