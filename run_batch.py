@@ -115,7 +115,8 @@ class LLMResult:
     prompt_tokens: int = 0
     completion_tokens: int = 0
 
-model_id = "Qwen/Qwen2.5-1.5B-Instruct"
+#model_id = "Qwen/Qwen2.5-1.5B-Instruct"
+model_id = "Qwen/Qwen2.5-1.5B-Instruct-AWQ"
 # model_id = "nvidia/nemotron-3-ultra-550b-a55b:free"
    
 
