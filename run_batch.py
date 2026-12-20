@@ -772,7 +772,7 @@ async def sweep(
 
         # Имя файла содержит все параметры — потом легко найти нужный
         tag = "_".join(f"{k}={v}" for k, v in params.items())
-        filename = os.path.join(output_dir, f"stats_{idx:02d}_{tag}.json")
+        filename = os.path.join(output_dir, f"stats_c{concurrency:02d}_{idx:02d}_{tag}.json")
 
         metrics = await evaluate_reliability(
             requests=requests,

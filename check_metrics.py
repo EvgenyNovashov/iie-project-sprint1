@@ -38,10 +38,8 @@ def build_grid(args) -> list[dict]:
         fields.append(("max_tokens", args.max_tokens))
 
     if not fields:
-        raise SystemExit(
-            "Укажите хотя бы один параметр: --temperature / --top-p / "
-            "--top-k / --repetition-penalty / --max-tokens"
-        )
+        # baseline-only режим: один прогон на DEFAULTS из sweep
+        return [{}]
 
     keys = [k for k, _ in fields]
     value_lists = [vs for _, vs in fields]
