@@ -406,7 +406,7 @@ async def get_json_response(
                     "Предыдущий ответ не прошёл проверку. "
                     f"Причина: {error}. "
                     "Исправь ответ и верни только валидный JSON, без markdown, "
-                    "без code fence, без пояснений, количесво предложений в поле description от 2 до 4"
+                    "без code fence, без пояснений, количество предложений в поле description от 2 до 4"
                     "с полями product_id, description, pros, cons, tags"
                 ),
             })
@@ -414,6 +414,7 @@ async def get_json_response(
     error = ResponseValidationError(
         f"Не удалось получить корректный ответ за {max_attempts} попытки"
     )
+    error.details = errors  
     error.last_content = last_content
     error.prompt_tokens = total_prompt_tokens
     error.completion_tokens = total_completion_tokens
@@ -748,7 +749,7 @@ async def sweep(
     DEFAULTS = {
         "temperature": 0.3,
         "top_p": 0.9,
-        "top_k": 20,
+        "top_k": 50,
         "repetition_penalty": 1.0,
         "max_tokens": 500,
     }
