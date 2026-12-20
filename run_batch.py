@@ -106,6 +106,15 @@ TEST_REQUESTS = [
 class ResponseValidationError(ValueError):
     """Ошибка парсинга или проверки ответа модели."""
 
+
+from dataclasses import dataclass
+
+@dataclass
+class LLMResult:
+    content: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
 model_id = "Qwen/Qwen2.5-1.5B-Instruct"
 # model_id = "nvidia/nemotron-3-ultra-550b-a55b:free"
    
@@ -159,7 +168,7 @@ async def request_json(
     repetition_penalty: float,
     max_token: int,
     messages: list[Message],
-) -> str:
+) -> LLMResult:
 
 
     # temperature=1.0, top_p=1.0, top_k=0 (что означает «рассматривать все токены»), repetition_penalty=1.0
@@ -180,6 +189,8 @@ async def request_json(
     content = choice.message.content
 
     if response.usage is not None:
+        prompt_tokens = response.usage.prompt_tokens or 0
+        completion_tokens = response.usage.completion_tokens or 0
         logger.info(
             "API response: model=%s finish_reason=%s prompt_tokens=%d completion_tokens=%d",
             model_id, choice.finish_reason,
@@ -195,7 +206,11 @@ async def request_json(
         raise ResponseValidationError("Ответ оборвался из-за ограничения max_tokens")
     if not content:
         raise ResponseValidationError("Модель вернула пустой ответ")
-    return content
+    return LLMResult(
+    content=content,
+    prompt_tokens=prompt_tokens,
+    completion_tokens=completion_tokens,
+    )
 
 def count_sentences(text: str) -> int:
     """Число предложений в тексте.
@@ -336,7 +351,7 @@ async def get_json_response(
     request_fn: RequestFn,
     request_id: int | str,
     max_attempts: int = MAX_ATTEMPTS,
-) -> tuple[dict[str, str], int]:
+) -> tuple[dict[str, str], int, int, int]:
     if max_attempts < 1:
         raise ValueError("max_attempts должен быть не меньше 1")
 
@@ -344,19 +359,34 @@ async def get_json_response(
     errors: list[dict[str, Any]] = []
     last_content: str | None = None
 
+    total_prompt_tokens = 0
+    total_completion_tokens = 0
+
     for attempt in range(1, max_attempts + 1):
         content: str | None = None
+        tokens_counted = False
+
         logger.info("request_id=%s attempt=%d/%d", request_id, attempt, max_attempts)
         try:
-            content = await request_fn(messages)
+            result = await request_fn(messages)            # LLMResult
+            total_prompt_tokens += result.prompt_tokens
+            total_completion_tokens += result.completion_tokens
+            tokens_counted = True
+
+            content = result.content
             last_content = content
             data = parse_and_validate(content)
             logger.info(
                 "request_id=%s validation=success attempt=%d product_id=%s",
                 request_id, attempt, data["product_id"],
             )
-            return data, attempt
+            return data, attempt, total_prompt_tokens, total_completion_tokens
         except ResponseValidationError as error:
+
+            if not tokens_counted:
+                total_prompt_tokens += getattr(error, "prompt_tokens", 0)
+                total_completion_tokens += getattr(error, "completion_tokens", 0)
+
             logger.warning(
                 "request_id=%s validation=failed attempt=%d reason=%s",
                 request_id, attempt, error,
@@ -384,8 +414,9 @@ async def get_json_response(
     error = ResponseValidationError(
         f"Не удалось получить корректный ответ за {max_attempts} попытки"
     )
-    error.details = errors
     error.last_content = last_content
+    error.prompt_tokens = total_prompt_tokens
+    error.completion_tokens = total_completion_tokens
     raise error
 
 
@@ -399,17 +430,26 @@ async def _process_one(
     async with sem:
         started = time.perf_counter()
         try:
-            data, attempt = await get_json_response(
+            data, attempt, prompt_tokens, completion_tokens = await get_json_response(
                 user_request=user_request,
                 request_fn=request_fn,
                 request_id=request_id,
                 max_attempts=max_attempts,
             )
             latency = time.perf_counter() - started
+
+            description_sentences = count_sentences(data["description"])
+            description_chars = len(data["description"])
+
+
             logger.info(
                 "request_id=%d result=success attempt=%d "
-                "product_id=%s latency=%.3fs",
+                "product_id=%s latency=%.3fs "
+                "description_sentences=%d description_chars=%d "
+                "prompt_tokens=%d completion_tokens=%d",
                 request_id, attempt, data["product_id"], latency,
+                description_sentences, description_chars,
+                prompt_tokens, completion_tokens,
             )
             return {
                 "request_id": request_id,
@@ -418,13 +458,21 @@ async def _process_one(
                 "attempt": attempt,
                 "data": data,
                 "latency_sec": latency,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "description_sentences": description_sentences,
+                "description_chars": description_chars,
             }
         except ResponseValidationError as error:
             latency = time.perf_counter() - started
+            prompt_tokens = getattr(error, "prompt_tokens", 0)
+            completion_tokens = getattr(error, "completion_tokens", 0)
             logger.error(
                 "request_id=%d result=failed attempts=%d "
-                "reason=%s latency=%.3fs",
+                "reason=%s latency=%.3fs "
+                "prompt_tokens=%d completion_tokens=%d",
                 request_id, max_attempts, error, latency,
+                prompt_tokens, completion_tokens,
             )
             return {
                 "request_id": request_id,
@@ -434,11 +482,13 @@ async def _process_one(
                 "attempts_detail": getattr(error, "details", []),
                 "last_content": getattr(error, "last_content", None),
                 "latency_sec": latency,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
             }
         except Exception as error:
+            latency = time.perf_counter() - started
             logger.exception(
-                "request_id=%d result=error type=%s reason=%s "
-                "latency=%.3fs",
+                "request_id=%d result=error type=%s reason=%s latency=%.3fs",
                 request_id, type(error).__name__, error, latency,
             )
             return {
@@ -449,6 +499,8 @@ async def _process_one(
                 "attempts_detail": [],
                 "last_content": None,
                 "latency_sec": latency,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
             }
 
 
@@ -503,6 +555,31 @@ async def evaluate_reliability(
     )
     # -----------------------------------------------------------
 
+
+    # --- длина description по успешным запросам ---
+    successful_results = [r for r in results if r["success"]]
+    desc_sentences = [r["description_sentences"] for r in successful_results]
+    desc_chars = [r["description_chars"] for r in successful_results]
+
+    if desc_sentences:
+        avg_desc_sentences = statistics.fmean(desc_sentences)
+        avg_desc_chars = statistics.fmean(desc_chars)
+        # распределение по числу предложений — полезно увидеть,
+        # жмётся ли модель к нижней границе (2) или раздувает к 5
+        from collections import Counter as _Counter
+        sentence_dist = dict(_Counter(desc_sentences))
+    else:
+        avg_desc_sentences = 0.0
+        avg_desc_chars = 0.0
+        sentence_dist = {}
+
+    logger.info(
+        "description: avg_sentences=%.2f avg_chars=%.1f distribution=%s (n=%d)",
+        avg_desc_sentences, avg_desc_chars, sentence_dist,
+        len(desc_sentences),
+    )
+    # -------------------------------------------------------------
+
     total_requests = len(requests)
     cumulative_successes = 0
     success_rate_by_attempt: dict[int, float] = {}
@@ -527,6 +604,12 @@ async def evaluate_reliability(
         a * success_by_attempt[a] for a in range(1, max_attempts + 1)
     ) + failed_count * max_attempts
 
+    total_prompt_tokens = sum(r.get("prompt_tokens", 0) for r in results)
+    total_completion_tokens = sum(r.get("completion_tokens", 0) for r in results)
+    total_tokens = total_prompt_tokens + total_completion_tokens
+    avg_prompt = total_prompt_tokens / total_requests if total_requests else 0
+    avg_completion = total_completion_tokens / total_requests if total_requests else 0
+
     logger.info("=" * 70)
     logger.info("Итоги эксперимента")
     logger.info("Всего обращений: %d", total_requests)
@@ -535,6 +618,12 @@ async def evaluate_reliability(
     logger.info("Перешло к fallback-сценарию: %d", failed_count)
     logger.info("Всего попыток генерации: %d", total_generation_attempts)
     logger.info("Итоговый success_rate: %.2f", final_success_rate)
+    logger.info(
+        "Токены: prompt=%d completion=%d total=%d "
+        "(в среднем на запрос: prompt=%.1f completion=%.1f)",
+        total_prompt_tokens, total_completion_tokens, total_tokens,
+        avg_prompt, avg_completion,
+    )
 
 
     if predictions_path is not None:
@@ -546,6 +635,22 @@ async def evaluate_reliability(
 
     return {
         "total_requests": total_requests,
+        "total_generation_attempts": total_generation_attempts,
+        "final_success_rate": final_success_rate,
+        "avg_latency_sec": round(avg_latency, 3),
+        "p50_latency_sec": round(p50_latency, 3),
+        "p95_latency_sec": round(p95_latency, 3),
+        # токены
+        "total_prompt_tokens": total_prompt_tokens,
+        "total_completion_tokens": total_completion_tokens,
+        "total_tokens": total_tokens,
+        # длина description (по успешным)
+        "avg_description_sentences": round(avg_desc_sentences, 2),
+        "avg_description_chars": round(avg_desc_chars, 1),
+        "description_sentences_distribution": sentence_dist,
+        #
+        "avg_prompt_tokens_per_request": round(avg_prompt, 2),
+        "avg_completion_tokens_per_request": round(avg_completion, 2),
         "success_by_attempt": {
             a: success_by_attempt[a] for a in range(1, max_attempts + 1)
         },
@@ -553,11 +658,6 @@ async def evaluate_reliability(
         "recovered_after_correction": recovered_after_correction,
         "failed_count": failed_count,
         "failed_requests": failed_requests,
-        "total_generation_attempts": total_generation_attempts,
-        "final_success_rate": final_success_rate,
-        "avg_latency_sec": round(avg_latency, 3),
-        "p50_latency_sec": round(p50_latency, 3),
-        "p95_latency_sec": round(p95_latency, 3),
     }
 
 
@@ -633,7 +733,7 @@ def write_predictions(
 async def sweep(
     param_configs: list[dict[str, Any]],
     requests: list[dict[str, Any]],
-    concurrency: int = 64,
+    concurrency: int = 32,
     output_dir: str = ".",
 ) -> None:
     """Прогоняет наборы параметров через evaluate_reliability.
