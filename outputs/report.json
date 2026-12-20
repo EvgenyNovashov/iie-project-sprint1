@@ -1,0 +1,35 @@
+{
+  "run": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "concurrency": 32,
+    "params": {"temperature": 0.3, "top_p": 0.9, "top_k": 50,
+               "repetition_penalty": 1.0, "max_tokens": 500},
+    "elapsed_sec": 229.153,
+    "input_tokens": 485350,
+    "output_tokens": 109034,
+    "n": 300,
+    "avg_latency": 23.04,
+    "avg_attempts": 1.757
+  },
+  "metrics": {
+    "valid": 243,
+    "valid_rate": 0.81,
+    "throughput": 1.309,
+    "time_for_300_sec": 229.153,
+    "cost_vllm_per_1000": 13.79,
+    "errors_by_reason": {
+      "description: не 2–5 предложений": 53,
+      "Лишние поля": 2,
+      "Ответ не является корректным JSON": 2
+    }
+  },
+  "api_comparison": {
+    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "n": 40,
+    "valid_rate": 1.0,
+    "input_tokens": 41930,
+    "output_tokens": 35679,
+    "elapsed_sec": 85.93,
+    "cost_per_1000": 74.48
+  }
+}
