@@ -25,7 +25,7 @@ from run_batch import (
 )
 
 
-API_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+API_MODEL = "nvidia/nemotron-3.5-lightning:free"
 MAX_HTTP_RETRIES = 3          # 1 + 2 повтора
 BACKOFF_BASE_SEC = 2          # 2, 4, 8 секунд
 COST_INPUT_PER_1M_RUB = 20.0
@@ -75,6 +75,7 @@ async def request_json_api(
                 extra_body={
                     "top_k": top_k,
                     "repetition_penalty": repetition_penalty,
+                    "reasoning": {"enabled": False}
                 },
             )
             break

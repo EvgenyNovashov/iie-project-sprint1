@@ -1,0 +1,52 @@
+{
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "params": {
+    "temperature": 0.3,
+    "top_p": 0.9,
+    "top_k": 50,
+    "repetition_penalty": 1.0,
+    "max_tokens": 500
+  },
+  "concurrency": 1,
+  "max_attempts": 3,
+  "http_retries": 3,
+  "backoff_base_sec": 2,
+  "elapsed_sec": 211.136,
+  "throughput_req_per_sec": 0.189,
+  "cost_input_rub": 0.68,
+  "cost_output_rub": 0.55,
+  "cost_total_rub": 1.22,
+  "cost_per_1000_rub": 30.61,
+  "cost_input_per_1m_rub": 20.0,
+  "cost_output_per_1m_rub": 60.0,
+  "total_requests": 40,
+  "total_generation_attempts": 40,
+  "final_success_rate": 1.0,
+  "avg_latency_sec": 5.278,
+  "p50_latency_sec": 4.041,
+  "p95_latency_sec": 13.068,
+  "total_prompt_tokens": 33923,
+  "total_completion_tokens": 9097,
+  "total_tokens": 43020,
+  "avg_description_sentences": 3.8,
+  "avg_description_chars": 307.5,
+  "description_sentences_distribution": {
+    "4": 32,
+    "3": 8
+  },
+  "avg_prompt_tokens_per_request": 848.08,
+  "avg_completion_tokens_per_request": 227.43,
+  "success_by_attempt": {
+    "1": 40,
+    "2": 0,
+    "3": 0
+  },
+  "success_rate_by_attempt": {
+    "1": 1.0,
+    "2": 1.0,
+    "3": 1.0
+  },
+  "recovered_after_correction": 0,
+  "failed_count": 0,
+  "failed_requests": []
+}

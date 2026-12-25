@@ -33,13 +33,17 @@
     }
   },
   "api_comparison": {
-    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "n": 40,
-    "valid_rate": 1.0,
-    "input_tokens": 41930,
-    "output_tokens": 35679,
-    "elapsed_sec": 85.93,
-    "cost_per_1000": 74.48,
-    "note": "замер до ужесточения контракта; после ужесточения API-прогон не повторялся"
-  }
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "n": 40,
+  "valid_rate": 1.0,
+  "input_tokens": 33923,
+  "output_tokens": 9097,
+  "elapsed_sec": 211.136,
+  "cost_per_1000": 30.61,
+  "cost_real_per_1000": 0.0,
+  "concurrency": 1,
+  "max_tokens": 500,
+  "attempts": 40,
+  "note": "тот же SYSTEM_PROMPT и контракт, что и local; max_tokens=500; concurrency=1 (последовательно); retry 429/5xx с backoff 2/4/8 с; 400 — fail fast; reasoning: {enabled: false}; токены включают все ответы; free-tier — реальная стоимость 0 ₽"
+}
 }
