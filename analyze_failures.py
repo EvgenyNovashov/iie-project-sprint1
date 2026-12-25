@@ -12,7 +12,6 @@ from collections import Counter
 
 
 def normalize(reason: str) -> str:
-    """Сводит текст ошибки к категории из README."""
     r = (reason or "").strip()
     if "не является корректным JSON" in r:
         return "Ответ не является корректным JSON"
@@ -20,13 +19,26 @@ def normalize(reason: str) -> str:
         return "Пропущены обязательные поля"
     if "Получены лишние поля" in r:
         return "Лишние поля"
-    if "description должно содержать" in r:
+    if "product_id не совпадает" in r:
+        return "product_id не совпадает с входом"
+    if "description должно содержать 2–5 предложений" in r:
         return "description: не 2–5 предложений"
-    if "оборвался из-за max_tokens" in r or "finish_reason" in r and "length" in r:
+    if "description должно содержать 120–700 символов" in r:
+        return "description: длина вне 120–700"
+    if "pros должно содержать 2–5 элементов" in r:
+        return "pros: размер вне 2–5"
+    if "cons должно содержать 1–3 элемента" in r:
+        return "cons: размер вне 1–3"
+    if "tags должно содержать 3–8 элементов" in r:
+        return "tags: размер вне 3–8"
+    if "должно быть непустой строкой" in r:
+        return "пустая строка в списке"
+    if "оборвался из-за max_tokens" in r:
         return "finish_reason == length"
     if "пустой ответ" in r.lower():
         return "Пустой ответ"
-    if any(k in r for k in ("APITimeoutError", "RateLimitError", "APIConnectionError", "APIStatusError")):
+    if any(k in r for k in ("APITimeoutError", "RateLimitError",
+                             "APIConnectionError", "APIStatusError")):
         return "Сетевые ошибки"
     return "Прочее"
 

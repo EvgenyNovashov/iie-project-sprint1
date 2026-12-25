@@ -71,24 +71,85 @@ EXPECTED_FIELDS = {
     "tags"
 }
 
+# было:  - description: краткое описание товара, два или три предложения, из полей title, category, attributes, нельзя брать описание из отзывов в поле reviews
+#        - description: описание товара из 3–4 предложений, 120–700 символов, из полей title, category, attributes, нельзя брать описание из отзывов в поле reviews
+#        - tags: Теги для поиска, нужно несколько, список из трёх–восьми непустых строк
+#          "description": "Наушники с Bluetooth 5.3 и защитой IPX4. Держат заряд до 24 часов без подзарядки. Мягкие амбушюры не давят на уши даже при долгом ношении. Подойдут для спорта и повседневного использования.",
+# SYSTEM_PROMPT = """
+# Ты анализируешь отзывы на товар.
+
+# Верни только валидный JSON, без markdown, без code fence, без пояснений:
+# - product_id: совпадает с товаром на входе. НЕ копируй <ID товара> из примера.
+# - description: описание товара из 3–4 предложений (не больше 5),
+#   каждое предложение заканчивается точкой. 120–700 символов.
+#   Из полей title, category, attributes. Нельзя брать описание
+#   из отзывов в поле reviews.
+# - pros: 3–4 пункта, не больше 5 и не меньше 2
+# - cons: 1–2 пункта, не больше 3 и не меньше 1
+# - tags: 5–6 тегов для поиска. Строго не больше 8. 9+ тегов запрещено.
+# - В ответе только 5 полей: product_id, description, pros, cons, tags.
+#   НЕ добавляй поля из attributes как отдельные ключи JSON.
+
+# Ниже пример JSON:
+# {
+#   "product_id": "<ID товара>",
+#   "description": "Наушники с Bluetooth 5.3 и защитой IPX4. Держат заряд до 24 часов без подзарядки. Мягкие амбушюры не давят на уши даже при долгом ношении. Подойдут для спорта и повседневного использования.",
+#   "pros": ["Чистый звук", "Удобная посадка", "Долгое время работы"],
+#   "cons": ["Быстро разряжаются на морозе"],
+#   "tags": ["наушники", "беспроводные", "спорт", "IPX4", "Bluetooth 5.3", "гарнитура", "вкладыши"]
+# }
+# """.strip()
+
 SYSTEM_PROMPT = """
 Ты анализируешь отзывы на товар.
 
 Верни только валидный JSON, без markdown, без code fence, без пояснений:
-- product_id: совпадает с товаром на входе
-- description: краткое описание товара, два или три предложения, из полей title, category, attributes, нельзя брать описание из отзывов в поле reviews
-- pros: Блок «плюсы» показывает несколько пунктов, список из двух–пяти непустых строк
-- cons: Блок «минусы» показывает один–три пункта, список из одной–трёх непустых строк
-- tags: Теги для поиска, нужно несколько, список из трёх–восьми непустых строк
+- product_id: совпадает с товаром на входе. НЕ копируй <ID товара> из примера.
+- description: описание товара из 3–4 предложений (не больше 5),
+  каждое предложение заканчивается точкой. 120–700 символов.
+  Из полей title, category, attributes. Нельзя брать описание
+  из отзывов в поле reviews.
+- pros: 3–4 пункта, не больше 5 и не меньше 2
+- cons: 1–2 пункта, не больше 3 и не меньше 1
+- tags: 3–5 тегов для поиска
+- В ответе только 5 полей: product_id, description, pros, cons, tags.
+  НЕ добавляй поля из attributes как отдельные ключи JSON.
+
 Ниже пример JSON:
 {
-  "product_id": "P-1001",
-  "description": "Компактные внутриканальные наушники с Bluetooth 5.3 и защитой IPX4. Держат заряд до 24 часов и надёжно сидят при активном движении.",
+  "product_id": "<ID товара>",
+  "description": "Наушники с Bluetooth 5.3 и защитой IPX4. Держат заряд до 24 часов без подзарядки. Мягкие амбушюры не давят на уши даже при долгом ношении. Подойдут для спорта и повседневного использования.",
   "pros": ["Чистый звук", "Удобная посадка", "Долгое время работы"],
   "cons": ["Быстро разряжаются на морозе"],
-  "tags": ["наушники", "беспроводные", "спорт", "IPX4", "Bluetooth 5.3"]
+  "tags": ["наушники", "беспроводные", "спорт", "IPX4"]
 }
 """.strip()
+
+
+
+# SYSTEM_PROMPT = """
+# Ты анализируешь отзывы на товар.
+
+# Верни только валидный JSON, без markdown, без code fence, без пояснений:
+# - product_id: совпадает с товаром на входе. НЕ копируй <ID товара> из примера.
+# - description: РОВНО 3–4 предложения, каждое заканчивается точкой.
+#   Строго не больше 5. 6+ предложений запрещено. 120–700 символов.
+#   Из полей title, category, attributes. Нельзя брать из reviews.
+# - pros: РОВНО 3 пункта. Строго не больше 5. 6+ пунктов запрещено.
+# - cons: 1–2 пункта. Строго не больше 3. 4+ пунктов запрещено.
+# - tags: РОВНО 5–6 тегов. Строго не больше 8. 9+ тегов запрещено.
+# - В ответе только 5 полей: product_id, description, pros, cons, tags.
+#   НЕ добавляй поля из attributes как отдельные ключи JSON.
+
+# Ниже пример JSON:
+# {
+#   "product_id": "<ID товара>",
+#   "description": "Наушники с Bluetooth 5.3 и защитой IPX4. Держат заряд до 24 часов. Подойдут для спорта и повседневного использования.",
+#   "pros": ["Чистый звук", "Удобная посадка", "Долгое время работы"],
+#   "cons": ["Быстро разряжаются на морозе"],
+#   "tags": ["наушники", "беспроводные", "спорт", "IPX4", "Bluetooth 5.3", "гарнитура"]
+# }
+# """.strip()
 
 TEST_REQUESTS = [
 {"product_id": "P-0027", 
@@ -115,8 +176,8 @@ class LLMResult:
     prompt_tokens: int = 0
     completion_tokens: int = 0
 
-#model_id = "Qwen/Qwen2.5-1.5B-Instruct"
-model_id = "Qwen/Qwen2.5-1.5B-Instruct-AWQ"
+model_id = "Qwen/Qwen2.5-1.5B-Instruct"
+# model_id = "Qwen/Qwen2.5-1.5B-Instruct-AWQ"
 # model_id = "nvidia/nemotron-3-ultra-550b-a55b:free"
    
 
@@ -221,7 +282,8 @@ def count_sentences(text: str) -> int:
     """
     return len([s for s in re.split(r"[.!?]+(?!\d)", text) if s.strip()])    
 
-def parse_and_validate(content: str) -> dict[str, str]:
+def parse_and_validate(content: str, 
+                       expected_product_id: str | None = None,) -> dict[str, str]:
     """Распарсить JSON и проверить контракт ответа.
 
     Аргументы:
@@ -278,6 +340,12 @@ def parse_and_validate(content: str) -> dict[str, str]:
         raise ResponseValidationError(
             "Поле product_id не должно быть пустым"
         )
+
+    if expected_product_id is not None and product_id != expected_product_id: #Замечание1#
+        raise ResponseValidationError(
+            f"Поле product_id не совпадает с товаром на входе: "
+            f"ожидалось {expected_product_id!r}, получено {product_id!r}"
+        )
     # ---------------------------------------------------------------------
 
     # --------------------- Проверка description --------------------------
@@ -301,6 +369,15 @@ def parse_and_validate(content: str) -> dict[str, str]:
             f"Поле description должно содержать 2–5 предложений, "
             f"получено {n_sentences}"
         )
+
+
+    # 120–700 символов #Замечение1#
+    n_chars = len(description)
+    if not (120 <= n_chars <= 700):
+        raise ResponseValidationError(
+            f"Поле description должно содержать 120–700 символов, "
+            f"получено {n_chars}"
+        )
     # ---------------------------------------------------------------------
     
     # ---------------------------- Проверка pros --------------------------
@@ -309,10 +386,17 @@ def parse_and_validate(content: str) -> dict[str, str]:
             "Поле pros должно быть list"
         )
 
-    if not pros:
+    if not (2 <= len(pros) <= 5): #Замечение1#
         raise ResponseValidationError(
-            "Поле pros не должно быть пустым"
+            f"Поле pros должно содержать 2–5 элементов, "
+            f"получено {len(pros)}"
         )
+    for i, item in enumerate(pros):
+        if not isinstance(item, str) or not item.strip():
+            raise ResponseValidationError(
+                f"Поле pros[{i}] должно быть непустой строкой"
+            )
+    pros = [p.strip() for p in pros]
     # ---------------------------------------------------------------------
 
     # ---------------------------- Проверка cons --------------------------
@@ -320,11 +404,17 @@ def parse_and_validate(content: str) -> dict[str, str]:
         raise ResponseValidationError(
             "Поле cons должно быть list"
         )
-
-    if not cons:
+    if not (1 <= len(cons) <= 3): #Замечение1#
         raise ResponseValidationError(
-            "Поле cons не должно быть пустым"
+            f"Поле cons должно содержать 1–3 элемента, "
+            f"получено {len(cons)}"
         )
+    for i, item in enumerate(cons):
+        if not isinstance(item, str) or not item.strip():
+            raise ResponseValidationError(
+                f"Поле cons[{i}] должно быть непустой строкой"
+            )
+    cons = [c.strip() for c in cons]
     # ---------------------------------------------------------------------
 
     # ---------------------------- Проверка tags --------------------------
@@ -332,11 +422,17 @@ def parse_and_validate(content: str) -> dict[str, str]:
         raise ResponseValidationError(
             "Поле cons должно быть list"
         )
-
-    if not tags:
+    if not (3 <= len(tags) <= 8): #Замечение1#
         raise ResponseValidationError(
-            "Поле tags не должно быть пустым"
+            f"Поле tags должно содержать 3–8 элементов, "
+            f"получено {len(tags)}"
         )
+    for i, item in enumerate(tags):
+        if not isinstance(item, str) or not item.strip():
+            raise ResponseValidationError(
+                f"Поле tags[{i}] должно быть непустой строкой"
+            )
+    tags = [t.strip() for t in tags]
     # ---------------------------------------------------------------------
 
     return {  
@@ -363,6 +459,8 @@ async def get_json_response(
     total_prompt_tokens = 0
     total_completion_tokens = 0
 
+    expected_product_id = user_request.get("product_id") if isinstance(user_request, dict) else None
+
     for attempt in range(1, max_attempts + 1):
         content: str | None = None
         tokens_counted = False
@@ -376,7 +474,7 @@ async def get_json_response(
 
             content = result.content
             last_content = content
-            data = parse_and_validate(content)
+            data = parse_and_validate(content, expected_product_id=expected_product_id) #Замечание1#
             logger.info(
                 "request_id=%s validation=success attempt=%d product_id=%s",
                 request_id, attempt, data["product_id"],
@@ -406,9 +504,10 @@ async def get_json_response(
                 "content": (
                     "Предыдущий ответ не прошёл проверку. "
                     f"Причина: {error}. "
-                    "Исправь ответ и верни только валидный JSON, без markdown, "
-                    "без code fence, без пояснений, количество предложений в поле description от 2 до 4"
-                    "с полями product_id, description, pros, cons, tags"
+                    "Исправь ТОЛЬКО указанную проблему, остальные поля оставь как есть. "
+                    "Верни только валидный JSON без markdown. "
+                    "Требования: description — 3–5 предложений, 120–700 символов; "
+                    "pros — 2–5 пунктов; cons — 1–3 пункта; tags — 3–8 тегов."
                 ),
             })
 
