@@ -314,22 +314,30 @@ async def request_json(
         logger.info(
             "API response: model=%s finish_reason=%s prompt_tokens=%d completion_tokens=%d",
             model_id, choice.finish_reason,
-            response.usage.prompt_tokens, response.usage.completion_tokens,
+            prompt_tokens, completion_tokens,
         )
     else:
+        prompt_tokens = 0
+        completion_tokens = 0
         logger.info(
             "API response: model=%s finish_reason=%s usage=unknown",
             model_id, choice.finish_reason,
         )
 
     if choice.finish_reason == "length":
-        raise ResponseValidationError("Ответ оборвался из-за ограничения max_tokens")
+        exc = ResponseValidationError("Ответ оборвался из-за ограничения max_tokens")
+        exc.prompt_tokens = prompt_tokens
+        exc.completion_tokens = completion_tokens
+        raise exc
     if not content:
-        raise ResponseValidationError("Модель вернула пустой ответ")
+        exc = ResponseValidationError("Модель вернула пустой ответ")
+        exc.prompt_tokens = prompt_tokens
+        exc.completion_tokens = completion_tokens
+        raise exc
     return LLMResult(
-    content=content,
-    prompt_tokens=prompt_tokens,
-    completion_tokens=completion_tokens,
+        content=content,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
     )
 
 def count_sentences(text: str) -> int:
@@ -681,10 +689,15 @@ async def evaluate_reliability(
     concurrency: int = 64,
     predictions_path: str | None = None,
 ) -> dict[str, Any]:
+    
     if not requests:
         raise ValueError("Список requests не должен быть пустым")
 
+    if concurrency < 1:
+        raise ValueError(f"concurrency must be >= 1, got {concurrency}")
+
     sem = asyncio.Semaphore(concurrency)
+
     tasks = [
         _process_one(sem, request_id, user_request, request_fn, max_attempts)
         for request_id, user_request in enumerate(requests, start=1)
