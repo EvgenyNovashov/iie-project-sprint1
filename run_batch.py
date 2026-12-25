@@ -191,6 +191,64 @@ def count_tokens(text: str) -> int:
     """Число токенов в тексте по токенайзеру нашей модели."""
     return len(tokenizer(text)["input_ids"])   
 
+
+def count_dialog_tokens(messages: list[Message]) -> int:
+    """Число токенов в готовом диалоге (через chat_template модели).
+
+    Использует tokenizer.apply_chat_template, чтобы учесть все
+    служебные токены (im_start/im_end и т.п.).
+    """
+    try:
+        result = tokenizer.apply_chat_template(
+            messages,
+            add_generation_prompt=True,
+            tokenize=True,
+        )
+        if isinstance(result, dict):
+            return len(result.get("input_ids", []))
+        if hasattr(result, "input_ids"):
+            return len(result.input_ids)
+        return len(result)
+    except Exception as error:
+        logger.warning(
+            "apply_chat_template failed (%s); fallback to plain concat",
+            error,
+        )
+        rendered = "\n".join(m.get("content", "") for m in messages)
+        return len(tokenizer(rendered)["input_ids"])
+
+
+def trim_dialog(messages: list[Message], max_tokens: int) -> list[Message]:
+    """Сокращает диалог до max_tokens, удаляя самые старые пары
+    (assistant, user).
+
+    Сохраняем:
+    - messages[0]: system prompt
+    - messages[1]: первый user (карточка товара)
+    - последние N пар (assistant, user) в пределах бюджета
+    """
+    if count_dialog_tokens(messages) <= max_tokens:
+        return messages
+
+    if len(messages) <= 2:
+        logger.warning(
+            "dialog=%d tokens > budget=%d, но резать нечего "
+            "(только system+user)",
+            count_dialog_tokens(messages), max_tokens,
+        )
+        return messages
+
+    head = messages[:2]   # system + user_initial
+    tail = messages[2:]   # пары (assistant, user)
+
+    while len(tail) >= 2 and count_dialog_tokens(head + tail) > max_tokens:
+        tail = tail[2:]   # выкинуть старейшую пару
+
+    if len(tail) == 1:    # одиночный assistant без user — выкинуть
+        tail = []
+
+    return head + tail
+
 def build_context(system_prompt, user_content, context_limit, response_reserve):
     limit = context_limit - count_tokens(system_prompt) - response_reserve
 
@@ -460,10 +518,21 @@ async def get_json_response(
     total_completion_tokens = 0
 
     expected_product_id = user_request.get("product_id") if isinstance(user_request, dict) else None
+    DIALOG_BUDGET = 1500  # input max, output до 512 отдельно (max_tokens)
 
     for attempt in range(1, max_attempts + 1):
         content: str | None = None
         tokens_counted = False
+
+        tokens_before = count_dialog_tokens(messages)
+        if tokens_before > DIALOG_BUDGET:
+            messages = trim_dialog(messages, DIALOG_BUDGET)
+            tokens_after = count_dialog_tokens(messages)
+            logger.info(
+                "request_id=%s attempt=%d dialog trimmed: %d -> %d tokens "
+                "(budget %d)",
+                request_id, attempt, tokens_before, tokens_after, DIALOG_BUDGET,
+            )
 
         logger.info("request_id=%s attempt=%d/%d", request_id, attempt, max_attempts)
         try:
@@ -836,6 +905,7 @@ async def sweep(
     requests: list[dict[str, Any]],
     concurrency: int = 32,
     output_dir: str = ".",
+    cost_per_hour: float = 65.0,
 ) -> None:
     """Прогоняет наборы параметров через evaluate_reliability.
 
@@ -883,6 +953,12 @@ async def sweep(
         )
         elapsed = time.perf_counter() - started
 
+        total_requests = metrics["total_requests"]
+        throughput = total_requests / elapsed if elapsed > 0 else 0.0
+        cost_vllm_per_1000 = (
+            (elapsed / 3600) * cost_per_hour * 1000 / total_requests
+            if total_requests else 0.0
+        )
 
         summary = (
             f"params={params} | concurrency={concurrency} | "
@@ -892,10 +968,13 @@ async def sweep(
         )
 
         payload = {
-            "data_path": None,   # заполним ниже, если захотите
+            "data_path": None,
             "params": params,
             "concurrency": concurrency,
+            "cost_per_hour_rub": cost_per_hour,
             "elapsed_sec": round(elapsed, 3),
+            "throughput_req_per_sec": round(throughput, 3),
+            "cost_vllm_per_1000_rub": round(cost_vllm_per_1000, 2),
             "summary": summary,
             **metrics,
         }

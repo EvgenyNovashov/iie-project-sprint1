@@ -24,6 +24,7 @@ from pathlib import Path
 from run_batch import load_requests, sweep
 
 
+
 def build_grid(args) -> list[dict]:
     fields: list[tuple[str, list]] = []
     if args.temperature is not None:
@@ -68,6 +69,7 @@ async def _run(args) -> None:
         requests=requests,
         concurrency=args.concurrency,
         output_dir=args.output_dir,
+        cost_per_hour=args.cost_per_hour,   # ← этого не хватает
     )
 
 
@@ -90,6 +92,8 @@ def main() -> None:
         "--dry-run", action="store_true",
         help="Только вывести список конфигураций и выйти"
     )
+    parser.add_argument("--cost-per-hour", type=float, default=65.0,
+                    help="Стоимость GPU-часа, ₽ (для cost_vllm_per_1000_rub)")
     args = parser.parse_args()
 
     asyncio.run(_run(args))
